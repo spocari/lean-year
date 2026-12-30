@@ -67,7 +67,7 @@ func (s *Synth) pluck(n note, wait, pan float64) {
 	for i, p := range [4][3]float64{{1, 1, 1}, {2.002, 0.22, 0.5}, {5.41, 0.13, 0.12}, {9.1, 0.05, 0.05}} {
 		if f*p[0] < Rate/2.2 {
 			v.part[i].inc = 2 * math.Pi * f * p[0] / Rate
-			v.part[i].amp = n.loud * p[1] * 0.42
+			v.part[i].amp = n.loud * p[1] * 0.34
 			v.part[i].fade = fade(n.long * p[2] * 0.45)
 		}
 	}
@@ -130,17 +130,17 @@ func (s *Synth) Foot(k Kind) {
 	p := (s.rand() - 0.5) * 0.3
 	switch k {
 	case Soft:
-		s.hiss(0.10, 0.03, 0.10+0.04*s.rand(), p, 0.05, 0)
+		s.hiss(0.30, 0.03, 0.10+0.04*s.rand(), p, 0.05, 0)
 	case Hard:
-		s.hiss(0.10, 0.012, 0.35, p, 0.15, 0)
+		s.hiss(0.18, 0.012, 0.35, p, 0.15, 0)
 	case Wood:
-		s.hiss(0.08, 0.015, 0.2, p, 0.15, 0)
+		s.hiss(0.16, 0.015, 0.2, p, 0.15, 0)
 		v := &voice{pan: p, wet: 0.15, attack: 1.0 / 30}
 		v.part[0].inc, v.part[0].amp, v.part[0].fade = 2*math.Pi*(150+40*s.rand())/Rate, 0.12, fade(0.03)
 		s.add(v)
 	case Snow:
 		for i := range 4 {
-			s.hiss(0.09, 0.012, 0.3+0.3*s.rand(), p, 0.03, float64(i)*0.016+0.01*s.rand())
+			s.hiss(0.17, 0.012, 0.3+0.3*s.rand(), p, 0.03, float64(i)*0.016+0.01*s.rand())
 		}
 	}
 }
@@ -169,7 +169,7 @@ func (s *Synth) Burst() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p := s.rand() - 0.5
-	s.hiss(0.9, 0.22, 0.03, p, 0.7, 0)
+	s.hiss(2.2, 0.25, 0.03, p, 0.7, 0)
 	s.hiss(0.16, 0.05, 0.5, p, 0.5, 0)
 	for range 14 {
 		s.hiss(0.10, 0.006, 0.8, p+s.rand()*0.4-0.2, 0.4, 0.25+s.rand()*0.9)
@@ -225,7 +225,7 @@ func (s *Synth) birds() {
 	bend := (s.rand() - 0.5) * 0.0003
 	for i := range k {
 		v := &voice{wait: i * int(Rate*0.09), pan: pan, wet: 0.5, attack: 1.0 / 500, bend: bend}
-		v.part[0].inc, v.part[0].amp, v.part[0].fade = 2*math.Pi*f/Rate, 0.016, fade(0.022)
+		v.part[0].inc, v.part[0].amp, v.part[0].fade = 2*math.Pi*f/Rate, 0.03, fade(0.022)
 		s.add(v)
 	}
 }
@@ -243,8 +243,8 @@ func (s *Synth) sample() (l, r float64) {
 	f := 0.02 + 0.014*math.Sin(t*0.31) + 0.008*math.Sin(t*0.83)
 	s.wind1 += (a - s.wind1) * f
 	s.wind2 += (s.wind1 - s.wind2) * f
-	bed := s.surf*0.05*swell + (s.wind1-s.wind2)*0.17*cold
-	l, r = bed, s.surf*0.05*(1.1-swell)+(s.wind1-s.wind2)*0.17*cold
+	bed := s.surf*0.2*swell + (s.wind1-s.wind2)*0.55*cold
+	l, r = bed, s.surf*0.2*(1.1-swell)+(s.wind1-s.wind2)*0.55*cold
 
 	live := s.voices[:0]
 	for _, v := range s.voices {

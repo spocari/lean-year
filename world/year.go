@@ -933,7 +933,7 @@ func (s *slab) folk() {
 		case 0:
 			x, z = 84+int(p), 69
 		case 1:
-			x, z, m = 80, 74+int(p/2), CoatB
+			x, z, m = 60+int(p/2), 75, CoatB
 		case 2:
 			x, z = 40+int(p/2), 51
 		case 3:

@@ -109,7 +109,7 @@ func newEye(s *Scene, w, h int) eye {
 		up:    vec{sy * sp, cp, -cy * sp},
 		w:     float64(w), h: float64(h),
 		scale: zoom * 2 / float64(h),
-		near:  c.Dist * 0.45,
+		near:  c.Dist * 0.5,
 		dist:  c.Dist,
 		sx:    s.X, sz: s.Z, t0: s.T, lean: s.Lean,
 	}
@@ -226,11 +226,15 @@ func (v *View) cave(s *Scene, e *eye) []uint64 {
 
 // look is the colour along a ray, and how far it went.
 func (v *View) look(s *Scene, e *eye, r *ray, keep []uint64) (rgb, float64) {
-	h := v.trace(r, e.near, far, keep)
+	near := e.near
+	if r.d[1] < 0 { // never begin below the sea
+		near = min(near, max(0, (world.Sea+1-r.o[1])/r.d[1]))
+	}
+	h := v.trace(r, near, far, keep)
 	// the sea
 	if r.d[1] < 0 && r.o[1] > world.Sea {
 		u := (world.Sea - r.o[1]) / r.d[1]
-		if u > e.near && u < h.u {
+		if u < h.u-1e-3 {
 			if t := r.t(u); t >= 0 && t < world.T {
 				return v.water(s, e, r, u, t, &h, keep), u
 			} else if r.dt != 0 {
@@ -265,23 +269,32 @@ func (v *View) sky(s *Scene, r *ray, e *eye) rgb {
 	t := r.t(s.Cam.Dist * 1.6)
 	l := math.Sqrt(r.d.dot(r.d))
 	up := r.d[1] / l
-	if t < 0 || t >= world.T || up < -0.02 {
-		// outside the year there is nothing but stars
-		c := hex(0x0b0d22).mix(hex(0x1c1a44), float32(min(1, max(0, up+1))))
-		d := r.d.mul(1 / l)
-		if q := stars(d); q > 0 {
-			c = c.add(rgb{0.5, 0.55, 0.8}.mul(q))
+	spots := stars(r.d.mul(1 / l))
+	// outside the year there is nothing but stars
+	void := hex(0x0b0d22).mix(hex(0x1c1a44), float32(min(1, max(0, up+1)))).add(rgb{0.5, 0.55, 0.8}.mul(spots))
+	in := 1.0
+	if s.Lean != 0 {
+		// the sky of a leaning year thins out at its edges
+		in = min(1, max(0, t/14), max(0, (world.T-t)/14)) * min(1, max(0, up*11))
+		in += (1 - in) * max(0, 1-math.Abs(s.Lean)*4)
+		if t < 0 || t >= world.T {
+			in = 0
 		}
-		return c
+	}
+	if up < -0.02 {
+		in = 0
+	}
+	if in <= 0 {
+		return void
 	}
 	c := horizon.at(t).mix(zenith.at(t), float32(math.Sqrt(max(0, min(1, up*1.8)))))
 	if n := shine(world.Glass, t) / 1.7; n > 0.3 {
-		if q := stars(r.d.mul(1 / l)); q > 0 {
-			c = c.add(rgb{0.7, 0.75, 1}.mul(q * n))
-		}
+		c = c.add(rgb{0.7, 0.75, 1}.mul(spots * n))
 	}
-	return c
+	return void.mix(c, float32(smooth(in)))
 }
+
+func smooth(v float64) float64 { return v * v * (3 - 2*v) }
 
 func stars(d vec) float32 {
 	const n = 130
@@ -346,10 +359,11 @@ func (v *View) water(s *Scene, e *eye, r *ray, u, t float64, h *hit, keep []uint
 	c = c.mix(mc, k)
 
 	// glitter: now one spot, now another
-	gx, gz := int(math.Floor(p[0]*1.5)), int(math.Floor(p[2]*1.5))
+	fine := 1.5 * min(1, 85/e.dist)
+	gx, gz := int(math.Floor(p[0]*fine)), int(math.Floor(p[2]*fine))
 	k1 := world.Chance(gx, gz, 1, 55)
 	if g := math.Sin(s.Clock*(0.6+k1)+world.Chance(gx, gz, 2, 55)*40) - 0.965; g > 0 {
-		c = c.add(sunLight.at(t).mul(float32(g) * 16 * bright))
+		c = c.add(sunLight.at(t).mul(float32(g) * 13 * bright))
 	}
 	c = c.mul(1 + 0.07*float32(w))
 	if g := v.W.Glow(p[0], world.Sea+1, p[2], t); g > 0 {

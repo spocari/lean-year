@@ -102,8 +102,11 @@ type Game struct {
 }
 
 // New starts a year. The seed changes how the island looks.
-func New(seed int) *Game {
-	g := &Game{Seed: seed, W: world.New(seed), rnd: uint32(seed)*7919 + 1}
+func New(seed int) *Game { return On(world.New(seed), seed) }
+
+// On starts a year on an island made before with the same seed.
+func On(w *world.World, seed int) *Game {
+	g := &Game{Seed: seed, W: w, rnd: uint32(seed)*7919 + 1}
 	g.home()
 	g.wantDist = 78
 	g.dist = 170
@@ -177,9 +180,14 @@ func (g *Game) say(s string) { g.toast, g.toastAge = s, 0 }
 
 func (g *Game) look(in Input, dt float64) {
 	g.yaw = math.Remainder(g.yaw+in.Turn, 2*math.Pi)
-	g.pitch = min(1.35, max(0.16, g.pitch+in.Tilt))
+	g.pitch = min(1.35, max(0.28, g.pitch+in.Tilt))
 	g.wantDist = min(190, max(34, g.wantDist*math.Exp(in.Zoom)))
 	g.wantLean = min(MaxLean, max(-MaxLean, g.wantLean+in.Lean*0.25))
+	if in.Lean == 0 {
+		// comes to rest on a notch
+		n := math.Round(g.wantLean*4) / 4
+		g.wantLean += min(0.01, max(-0.01, n-g.wantLean))
+	}
 	if in.Level && g.wantLean != 0 {
 		g.wantLean = 0
 		g.emit(Level, 0)
@@ -353,7 +361,7 @@ func (g *Game) teach(in Input) {
 	case 1:
 		done = math.Abs(g.wantLean) >= 0.75
 	case 2:
-		done = g.shifted > 22
+		done = g.shifted > 14
 	case 3:
 		done = in.Level || g.wantLean == 0
 	case 4:
@@ -389,7 +397,7 @@ func (g *Game) camera(dt float64) {
 	case Title:
 		want, dist, k = [3]float64{84, 16, 74}, 165, 1-math.Exp(-2*dt)
 	case Finale:
-		want, dist, k = [3]float64{80, 22, 72}, 165, 1-math.Exp(-1.6*dt)
+		want, dist, k = [3]float64{80, 22 + 16*smooth((g.finale-sweep)/3), 72}, 165+25*smooth((g.finale-sweep)/3), 1-math.Exp(-1.6*dt)
 	}
 	for i := range g.cam {
 		g.cam[i] += (want[i] - g.cam[i]) * k
@@ -471,3 +479,8 @@ func (g *Game) Keep() Kept { return Kept{g.Seed, g.Got, g.Whole, g.lesson} }
 
 // Restore goes on where Keep left off.
 func (g *Game) Restore(k Kept) { g.Got, g.Whole, g.lesson = k.Got, k.Whole, k.Lesson }
+
+func smooth(v float64) float64 {
+	v = min(1, max(0, v))
+	return v * v * (3 - 2*v)
+}

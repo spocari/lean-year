@@ -2,9 +2,11 @@ package play
 
 import (
 	"fmt"
-	"leanyear/world"
 	"math"
+	"sync"
 	"testing"
+
+	"leanyear/world"
 )
 
 // bot plays with the same Input a person gives.
@@ -14,8 +16,18 @@ type bot struct {
 	n int // steps taken
 }
 
+const seeds = 8
+
+// islands are made once and only read.
+var islands = func() (w [seeds]func() *world.World) {
+	for i := range w {
+		w[i] = sync.OnceValue(func() *world.World { return world.New(i) })
+	}
+	return w
+}()
+
 func start(t *testing.T, seed int) *bot {
-	b := &bot{T: t, g: New(seed)}
+	b := &bot{T: t, g: On(islands[seed](), seed)}
 	b.g.Step(Input{Start: true})
 	b.g.yaw = 0 // right is east, ahead is north
 	return b
@@ -24,8 +36,8 @@ func start(t *testing.T, seed int) *bot {
 func (b *bot) step(in Input) {
 	b.Helper()
 	b.g.Step(in)
-	if b.n++; b.n > 60*60*5 {
-		b.Fatal("took longer than five minutes")
+	if b.n++; b.n > 60*60*20 {
+		b.Fatal("took longer than twenty minutes")
 	}
 	if b.g.hits(b.g.X, b.g.Y, b.g.Z, b.g.T) {
 		b.Fatalf("stuck in something at %s", b.where())
@@ -112,7 +124,7 @@ func (b *bot) path(x, z float64) (way [][2]float64) {
 
 func (b *bot) near(x, z float64) bool {
 	still := 0
-	for math.Hypot(x-b.g.X, z-b.g.Z) > 0.1 {
+	for math.Hypot(x-b.g.X, z-b.g.Z) > 0.1 && b.g.Mode == Walking {
 		dx, dz := x-b.g.X, z-b.g.Z
 		l := 2.0
 		if h := math.Hypot(dx, dz); h > 0.4 {
@@ -243,9 +255,10 @@ var ways = map[int]func(b *bot){
 }
 
 func TestEveryHourCanBeReached(t *testing.T) {
-	for seed := range 6 {
+	for seed := range seeds {
 		for n := 1; n <= 12; n++ {
 			t.Run(fmt.Sprintf("seed %d/%s", seed, Roman(n)), func(t *testing.T) {
+				t.Parallel()
 				b := start(t, seed)
 				ways[n](b)
 				b.found(n)
@@ -257,6 +270,7 @@ func TestEveryHourCanBeReached(t *testing.T) {
 // TestLevelYear looks at every day by itself: without a lean, only some of
 // the hours can be reached, and only at the right time of year.
 func TestLevelYear(t *testing.T) {
+	t.Parallel()
 	b := start(t, 1)
 	days := map[int][]int{}
 	for step := 1; step < world.T; step += 3 {
@@ -279,5 +293,50 @@ func TestLevelYear(t *testing.T) {
 				t.Errorf("hour %d needs no lean", n)
 			}
 		}
+	}
+}
+
+// TestWholeGame plays from the title to the next year with nothing but
+// Input.
+func TestWholeGame(t *testing.T) {
+	t.Parallel()
+	b := start(t, 2)
+	for _, n := range []int{3, 1, 9, 12, 6, 2, 11, 4, 8, 10, 5, 7} {
+		b.step(Input{Home: true, Level: true})
+		ways[n](b)
+		b.found(n)
+	}
+	if b.g.Mode != Finale {
+		t.Fatal("twelve hours, no finale")
+	}
+	ticks, heard := map[int]bool{}, map[Kind]int{}
+	for i := 0; b.g.Mode == Finale; i++ {
+		b.g.Step(Input{})
+		for _, e := range b.g.Events {
+			if heard[e.Kind]++; e.Kind == Tick {
+				ticks[e.N] = true
+			}
+		}
+		if i > 120*TPS {
+			t.Fatal("the finale doesn't end")
+		}
+	}
+	if len(ticks) < world.T-2 || heard[Midnight] != 1 || heard[Burst] < 10 {
+		t.Errorf("finale: %d of %d steps of the tune, %d midnights, %d bursts", len(ticks), world.T, heard[Midnight], heard[Burst])
+	}
+	at := b.g.T
+	for range 2 * TPS {
+		b.step(Input{Wind: -1})
+	}
+	if b.g.T > at-20 {
+		t.Errorf("can't wind time: %v, then %v", at, b.g.T)
+	}
+	kept := b.g.Keep()
+	b.step(Input{NewYear: true})
+	if b.g.Seed != 3 || b.g.Count() != 0 || b.g.Whole {
+		t.Error("no new year")
+	}
+	if b.g.Restore(kept); b.g.Count() != 12 {
+		t.Error("nothing kept")
 	}
 }

@@ -171,7 +171,7 @@ func shine(m world.Mat, t float64) float32 {
 	case world.Glass:
 		return 1.7 * night
 	case world.Dial:
-		return 1.1 * night
+		return 0.55 * night
 	case world.Ore:
 		return 0.7
 	case world.Gold:

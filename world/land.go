@@ -117,7 +117,7 @@ type rect struct{ x0, z0, x1, z1 int }
 
 // sites are kept free of trees and bumps.
 var sites = []rect{
-	{towerX - 4, towerZ - 4, towerX + towerW + 4, 90}, // tower, start
+	{towerX - 4, towerZ - 4, towerX + towerW + 4, 98}, // tower, start
 	{56, 76, 78, 88},     // barn and its drift
 	{39, 80, 57, 96},     // garden
 	{104, 52, 113, 64},   // sunflower

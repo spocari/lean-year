@@ -87,12 +87,12 @@ func (g *Game) fireworks(dt float64) {
 		}
 	}
 	// they belong to the last night, once the year is whole
-	if g.Whole && g.T > world.T-3 && (g.Mode == Walking || g.finale > sweep+1.2) && g.rand() < 1.9*dt {
+	if g.Whole && g.T > world.T-3 && (g.Mode == Walking || g.finale > sweep+1.2) && g.rand() < 2.6*dt {
 		a := g.rand() * 2 * math.Pi
 		g.rockets = append(g.rockets, rocket{
 			p:    [3]float64{76 + 34*math.Cos(a), world.Sea + 4, 74 + 30*math.Sin(a)},
-			v:    [3]float64{6 * (g.rand() - 0.5), 34 + 8*g.rand(), 6 * (g.rand() - 0.5)},
-			fuse: 1.05 + 0.35*g.rand(),
+			v:    [3]float64{6 * (g.rand() - 0.5), 40 + 12*g.rand(), 6 * (g.rand() - 0.5)},
+			fuse: 1.15 + 0.4*g.rand(),
 		})
 		g.emit(Rocket, 0)
 	}
@@ -111,7 +111,7 @@ func (g *Game) fireworks(dt float64) {
 		}
 		c := bursts[int(g.rand()*float64(len(bursts)))]
 		c2 := bursts[int(g.rand()*float64(len(bursts)))]
-		pow := 11 + 6*g.rand()
+		pow := 20 + 14*g.rand()
 		ring := g.rand() < 0.3
 		for i := range 150 {
 			y := 1 - 2*(float64(i)+0.5)/150
@@ -126,7 +126,7 @@ func (g *Game) fireworks(dt float64) {
 			}
 			g.sparks = append(g.sparks, spark{
 				p: r.p, v: [3]float64{math.Cos(a) * q * k, y * k, math.Sin(a) * q * k},
-				c: col, life: 1.1 + 0.8*g.rand(), size: 0.45, hang: true,
+				c: col, life: 1.2 + 0.9*g.rand(), size: 0.62, hang: true,
 			})
 		}
 		g.flash = [3]float32{c[0] * 1.5, c[1] * 1.5, c[2] * 1.5}
@@ -183,7 +183,7 @@ func (g *Game) end(in Input, dt float64) {
 		g.emit(Midnight, 0)
 	}
 	g.yaw = math.Remainder(g.yaw+dt*0.05, 2*math.Pi)
-	g.pitch += (0.42 - g.pitch) * (1 - math.Exp(-1.5*dt))
+	g.pitch += (0.42 - 0.14*smooth((g.finale-sweep)/3) - g.pitch) * (1 - math.Exp(-1.5*dt))
 	g.Lean += (g.wantLean - g.Lean) * (1 - math.Exp(-1.8*dt))
 	g.ticks(before)
 	if g.finale > sweep+midnight || in.Start && g.finale > sweep+5 {
