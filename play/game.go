@@ -457,3 +457,17 @@ func (g *Game) Place(x, y, z, t, lean, yaw, pitch, dist float64) {
 		g.cave = 1
 	}
 }
+
+// Kept is what is worth keeping between two evenings.
+type Kept struct {
+	Seed   int
+	Got    [13]bool
+	Whole  bool
+	Lesson int
+}
+
+// Keep is what to write down.
+func (g *Game) Keep() Kept { return Kept{g.Seed, g.Got, g.Whole, g.lesson} }
+
+// Restore goes on where Keep left off.
+func (g *Game) Restore(k Kept) { g.Got, g.Whole, g.lesson = k.Got, k.Whole, k.Lesson }
