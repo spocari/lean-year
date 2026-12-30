@@ -291,9 +291,9 @@ func (g *Game) deep(x, y, z, t float64) bool {
 	ix, iz, it := int(math.Floor(x)), int(math.Floor(z)), int(math.Floor(t))
 	f := g.W.Floor(ix, int(y+1.01), iz, it)
 	if f < world.Sea-1 {
-		// a plank's width of the edge still carries
+		// a foot on an edge still carries, so a gap of one voxel is no gap
 		for _, d := range [4][2]float64{{-half, -half}, {half, -half}, {-half, half}, {half, half}} {
-			if g.W.Floor(int(x+d[0]*0.6), int(y+1.01), int(z+d[1]*0.6), it) >= world.Sea-1 {
+			if g.W.Floor(int(x+d[0]), int(y+1.01), int(z+d[1]), it) >= world.Sea-1 {
 				return false
 			}
 		}

@@ -270,10 +270,18 @@ func TestEveryHourCanBeReached(t *testing.T) {
 // TestLevelYear looks at every day by itself: without a lean, only some of
 // the hours can be reached, and only at the right time of year.
 func TestLevelYear(t *testing.T) {
-	t.Parallel()
-	b := start(t, 1)
+	for seed := range seeds {
+		t.Run(fmt.Sprint("seed ", seed), func(t *testing.T) {
+			t.Parallel()
+			levelYear(t, seed)
+		})
+	}
+}
+
+func levelYear(t *testing.T, seed int) {
+	b := start(t, seed)
 	days := map[int][]int{}
-	for step := 1; step < world.T; step += 3 {
+	for step := 1; step < world.T; step += 4 {
 		b.g.Place(78.5, -1, 81.5, float64(step)+0.5, 0, 0, 0.6, 78)
 		for _, h := range b.g.W.Hours {
 			if float64(step) >= h.T0 && b.path(h.X, h.Z) != nil {
@@ -293,6 +301,15 @@ func TestLevelYear(t *testing.T) {
 				t.Errorf("hour %d needs no lean", n)
 			}
 		}
+	}
+}
+
+// TestFerry boards at the wrong moment, too, and looks a little askew.
+func TestFerry(t *testing.T) {
+	for _, step := range []float64{45, 55, 60, 63} {
+		b := start(t, 1)
+		b.g.Place(118, 14, 72.5, step, MaxLean, -0.05, 0.6, 78)
+		b.to(152, 72.5)
 	}
 }
 

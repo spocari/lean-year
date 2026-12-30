@@ -766,18 +766,18 @@ func (s *slab) sunflower() {
 }
 
 // FerryX is where the middle of the ferry is.
-func FerryX(t float64) float64 { return 126.5 + min(17, max(0, (t-66)*0.5)) }
+func FerryX(t float64) float64 { return 127.5 + min(14, max(0, (t-66)*0.45)) }
 
 func (s *slab) ferry() {
 	if s.t < 10 {
 		return
 	}
 	x := int(FerryX(float64(s.t) + 0.5))
-	s.box(x-4, 10, 70, x+5, 11, 75, Red)
-	s.box(x-5, 11, 69, x+6, 13, 76, Red)
-	s.box(x-5, 13, 69, x+6, 14, 76, Plank)
-	s.box(x-5, 13, 69, x+6, 15, 70, White) // sides
-	s.box(x-5, 13, 75, x+6, 15, 76, White)
+	s.box(x-6, 10, 70, x+7, 11, 75, Red)
+	s.box(x-7, 11, 69, x+8, 13, 76, Red)
+	s.box(x-7, 13, 69, x+8, 14, 76, Plank)
+	s.box(x-7, 13, 69, x+8, 15, 70, White) // sides
+	s.box(x-7, 13, 75, x+8, 15, 76, White)
 	s.box(x, 14, 69, x+1, 30, 70, Timber)
 	for y := 19; y < 29; y++ {
 		w := (29 - y) / 2

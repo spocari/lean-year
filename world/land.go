@@ -91,6 +91,9 @@ func ground(x, z int, seed int) int {
 			h++
 		}
 	}
+	if d < 0 && z > 58 && z < 100 && x > 22 && x < 30 {
+		h = min(h, 8) // no wading through the strait, and no way out of it
+	}
 	// lake hill
 	if r := math.Hypot((fx-96.5)/16, (fz-88.5)/14); r < 1 {
 		h = max(h, meadow+(brim-meadow)*min(1, (1-r)*3.2))
