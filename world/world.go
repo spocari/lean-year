@@ -19,12 +19,15 @@ const (
 // World is the finished block. Columns repeat a lot along time, so each
 // (t, z, x) keeps a bit mask and the number of a shared column of materials.
 type World struct {
-	Mask []uint64 // one bit per height, by Index
+	Mask []uint64 // one bit per height, by Spot
 	col  []uint32
 	mats []Mat // H per shared column
 
-	// Top is the highest solid voxel + 1 in blocks of 8x8x8 (x, z, t).
+	// Top is the highest solid voxel + 1 in blocks of Block steps along x,
+	// z and t.
 	Top []uint8
+	// High is the same for blocks of Tall steps.
+	High []uint8
 
 	Hours  []Hour
 	Lamps  []Lamp
@@ -34,9 +37,17 @@ type World struct {
 
 // Blocks of the Top grid.
 const (
-	BX = WX / 8
-	BZ = WZ / 8
-	BT = T / 8
+	Shift = 2
+	Block = 1 << Shift
+	Cells = Block * Block * Block // columns in a block
+
+	Tall = 16
+	HX   = WX / Tall
+	HZ   = WZ / Tall
+	HT   = T / Tall
+	BX   = WX / Block
+	BZ   = WZ / Block
+	BT   = T / Block
 )
 
 // Hour is a lost hour: a small gold clock at a place and a stretch of time.
@@ -56,6 +67,13 @@ type Lamp struct {
 
 // Index is where a column stands in Mask.
 func Index(x, z, t int) int { return (t*WZ+z)*WX + x }
+
+// Spot is where a column stands in Mask: block by block, so that what is
+// near in any direction is near in memory.
+func Spot(x, z, t int) int {
+	const m = Block - 1
+	return ((t>>Shift*BZ+z>>Shift)*BX+x>>Shift)<<(3*Shift) | (t&m)<<(2*Shift) | (z&m)<<Shift | x&m
+}
 
 // In says whether a column is inside the block.
 func In(x, z, t int) bool {
@@ -147,14 +165,17 @@ func (w *World) bakeGlow() {
 }
 
 func (w *World) bakeTop() {
-	w.Top = make([]uint8, BX*BZ*BT)
+	w.Top, w.High = make([]uint8, BX*BZ*BT), make([]uint8, HX*HZ*HT)
 	for t := range T {
 		for z := range WZ {
-			b := (t/8*BZ + z/8) * BX
+			b := (t/Block*BZ + z/Block) * BX
 			for x := range WX {
-				h := uint8(bits.Len64(w.Mask[Index(x, z, t)]))
-				if k := b + x/8; h > w.Top[k] {
+				h := uint8(bits.Len64(w.Mask[Spot(x, z, t)]))
+				if k := b + x/Block; h > w.Top[k] {
 					w.Top[k] = h
+				}
+				if k := (t/Tall*HZ+z/Tall)*HX + x/Tall; h > w.High[k] {
+					w.High[k] = h
 				}
 			}
 		}

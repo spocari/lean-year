@@ -57,7 +57,7 @@ func New(seed int) *World {
 						tab.ids[h] = id
 						tab.mats = append(tab.mats, col...)
 					}
-					w.Mask[i], w.col[i] = mask, id
+					w.Mask[Spot(c/H%WX, c/H/WX, t)], w.col[i] = mask, id
 					i++
 				}
 			}

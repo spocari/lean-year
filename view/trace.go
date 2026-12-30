@@ -77,7 +77,7 @@ func (v *View) trace(r *ray, from, to float64, keep []uint64) (h hit) {
 	o := [3]float64{r.o[0], r.o[2], r.t0}
 	d := [3]float64{r.d[0], r.d[2], r.dt}
 	size := [3]int{world.WX, world.WZ, world.T}
-	var inv [3]float64
+	var inv, long [3]float64
 	var step [3]int
 	for i, c := range d {
 		switch {
@@ -86,25 +86,66 @@ func (v *View) trace(r *ray, from, to float64, keep []uint64) (h hit) {
 		case c < -1e-9:
 			inv[i], step[i] = 1/c, -1
 		}
+		long[i] = math.Abs(inv[i])
 	}
 	oy, dy := r.o[1], r.d[1]
 	if math.Abs(dy) < 1e-9 {
 		dy = -1e-9
 	}
+	iy := 1 / dy
 	mask, tops := v.W.Mask, v.W.Top
 
-	// blocks of 8
+	// blocks
 	var b [3]int
 	var bn [3]float64
 	for i := range 3 {
-		b[i] = min(size[i]-1, max(0, int(o[i]+d[i]*u0))) >> 3
+		b[i] = min(size[i]-1, max(0, int(o[i]+d[i]*u0))) >> world.Shift
 		bn[i] = far
 		if step[i] != 0 {
-			bn[i] = (float64((b[i]+(step[i]+1)/2)*8) - o[i]) * inv[i]
+			bn[i] = (float64((b[i]+(step[i]+1)/2)*world.Block) - o[i]) * inv[i]
 		}
 	}
 	faces := [3]face{xFace, zFace, tFace}
+	const many = world.Tall / world.Block
+	high, fresh := v.W.High, true
 	for {
+		if fresh {
+			// over a tall block in one go, if the ray stays above it
+			fresh = false
+			q := [3]int{b[0] / many, b[1] / many, b[2] / many}
+			lid := float64(high[(q[2]*world.HZ+q[1])*world.HX+q[0]])
+			ue, a := far, 0
+			for i := range 3 {
+				if step[i] != 0 {
+					if n := (float64((q[i]+(step[i]+1)/2)*world.Tall) - o[i]) * inv[i]; n < ue {
+						ue, a = n, i
+					}
+				}
+			}
+			if dy < 0 && oy+dy*ue > lid || dy > 0 && oy+dy*u0 > lid {
+				if ue >= u1 {
+					return h
+				}
+				u0, ax, fresh = ue, faces[a], true
+				for i := range 3 {
+					if i == a {
+						b[i] = q[i]*many + many
+						if step[i] < 0 {
+							b[i] -= many + 1
+						}
+						if uint(b[i]) >= uint(size[i]/world.Block) {
+							return h
+						}
+					} else {
+						b[i] = min(q[i]*many+many-1, max(q[i]*many, int(o[i]+d[i]*u0)>>world.Shift))
+					}
+					if step[i] != 0 {
+						bn[i] = (float64((b[i]+(step[i]+1)/2)*world.Block) - o[i]) * inv[i]
+					}
+				}
+				continue
+			}
+		}
 		// where the block ends
 		ba := 0
 		if bn[1] < bn[ba] {
@@ -114,16 +155,24 @@ func (v *View) trace(r *ray, from, to float64, keep []uint64) (h hit) {
 			ba = 2
 		}
 		ue := min(u1, bn[ba])
-		if ue > u0 && math.Min(oy+dy*u0, oy+dy*ue) < float64(tops[(b[2]*world.BZ+b[1])*world.BX+b[0]]) {
+		block := (b[2]*world.BZ+b[1])*world.BX + b[0]
+		lid := float64(tops[block])
+		if dy < 0 && oy+dy*u0 > lid+0.01 {
+			u0 = (lid + 0.01 - oy) * iy // nothing above that
+		} else if dy > 0 && oy+dy*u0 >= lid {
+			u0 = ue
+		}
+		if u0 < ue {
 			var c [3]int
 			var n [3]float64
 			for i := range 3 {
-				c[i] = min(b[i]*8+7, max(b[i]*8, int(math.Floor(o[i]+d[i]*u0))))
+				c[i] = min(b[i]*world.Block+world.Block-1, max(b[i]*world.Block, int(o[i]+d[i]*u0)))
 				n[i] = far
 				if step[i] != 0 {
 					n[i] = (float64(c[i]+(step[i]+1)/2) - o[i]) * inv[i]
 				}
 			}
+			cells := (*[world.Cells]uint64)(mask[block*world.Cells:])
 			u := u0
 			for {
 				a := 0
@@ -134,7 +183,7 @@ func (v *View) trace(r *ray, from, to float64, keep []uint64) (h hit) {
 					a = 2
 				}
 				next := min(ue, n[a])
-				m := mask[(c[2]*world.WZ+c[1])*world.WX+c[0]]
+				m := cells[(c[2]&3*4+c[1]&3)*4+c[0]&3]
 				if keep != nil {
 					m &= keep[c[1]*world.WX+c[0]]
 				}
@@ -155,7 +204,7 @@ func (v *View) trace(r *ray, from, to float64, keep []uint64) (h hit) {
 								if y == ia {
 									h.u, h.face = u, ax
 								} else {
-									h.u, h.face = (float64(y+1)-oy)/dy, top
+									h.u, h.face = (float64(y+1)-oy)*iy, top
 								}
 								return h
 							}
@@ -173,7 +222,7 @@ func (v *View) trace(r *ray, from, to float64, keep []uint64) (h hit) {
 									if y == ia {
 										h.u, h.face = u, ax
 									} else {
-										h.u, h.face = (float64(y)-oy)/dy, bottom
+										h.u, h.face = (float64(y)-oy)*iy, bottom
 									}
 									return h
 								}
@@ -185,11 +234,11 @@ func (v *View) trace(r *ray, from, to float64, keep []uint64) (h hit) {
 					break
 				}
 				u = n[a]
-				if c[a] += step[a]; c[a]>>3 != b[a] {
+				if c[a] += step[a]; c[a]>>world.Shift != b[a] {
 					break // rounding: the next block has it
 				}
 				ax = faces[a]
-				n[a] += math.Abs(inv[a])
+				n[a] += long[a]
 			}
 		}
 		if bn[ba] >= u1 {
@@ -197,11 +246,13 @@ func (v *View) trace(r *ray, from, to float64, keep []uint64) (h hit) {
 		}
 		u0 = bn[ba]
 		ax = faces[ba]
+		was := b[ba]
 		b[ba] += step[ba]
-		if uint(b[ba]) >= uint(size[ba]>>3) {
+		fresh = (was^b[ba])&^(many-1) != 0
+		if uint(b[ba]) >= uint(size[ba]>>world.Shift) {
 			return h
 		}
-		bn[ba] += 8 * math.Abs(inv[ba])
+		bn[ba] += world.Block * long[ba]
 	}
 }
 

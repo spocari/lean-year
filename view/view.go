@@ -211,7 +211,7 @@ func (v *View) cave(s *Scene, e *eye) []uint64 {
 			if ahead < 0 {
 				ahead *= 0.4
 			}
-			if side*side+ahead*ahead > r*r {
+			if side*side+ahead*ahead > r*r || float64(v.W.Ground[z][x]) < s.Y+3 {
 				continue
 			}
 			lid := s.Y + 4
@@ -345,11 +345,13 @@ func (v *View) water(s *Scene, e *eye, r *ray, u, t float64, h *hit, keep []uint
 	}
 	c = c.mix(mc, k)
 
-	// glitter
-	if w > 0.62 {
-		g := float32(w-0.62) * 1.6 * bright
-		c = c.add(sunLight.at(t).mul(g * 0.35))
+	// glitter: now one spot, now another
+	gx, gz := int(math.Floor(p[0]*1.5)), int(math.Floor(p[2]*1.5))
+	k1 := world.Chance(gx, gz, 1, 55)
+	if g := math.Sin(s.Clock*(0.6+k1)+world.Chance(gx, gz, 2, 55)*40) - 0.965; g > 0 {
+		c = c.add(sunLight.at(t).mul(float32(g) * 16 * bright))
 	}
+	c = c.mul(1 + 0.07*float32(w))
 	if g := v.W.Glow(p[0], world.Sea+1, p[2], t); g > 0 {
 		c = c.add(lampColor.mul(float32(g) * 0.12 * (1 + float32(w))))
 	}
@@ -414,7 +416,7 @@ func (v *View) shade(s *Scene, e *eye, r *ray, h *hit, keep []uint64) rgb {
 		// cut by the lens itself
 		return c.by(skyLight.at(t)).mul(0.35)
 	}
-	if keep != nil && h.face == top && h.y < 63 && v.W.Mask[world.Index(h.x, h.z, h.t)]>>(uint(h.y)+1)&1 != 0 {
+	if keep != nil && h.face == top && h.y < 63 && v.W.Mask[world.Spot(h.x, h.z, h.t)]>>(uint(h.y)+1)&1 != 0 {
 		// the cut through the rock
 		return c.by(skyLight.at(t).add(rgb{0.05, 0.05, 0.06})).mul(0.35).add(c.mul(own))
 	}
@@ -473,7 +475,7 @@ func (v *View) corners(h *hit, axis, s int, a, b float64) float32 {
 		if !world.In(q[0], q[2], h.t) || uint(q[1]) >= world.H {
 			return 0
 		}
-		return float32(v.W.Mask[world.Index(q[0], q[2], h.t)] >> uint(q[1]) & 1)
+		return float32(v.W.Mask[world.Spot(q[0], q[2], h.t)] >> uint(q[1]) & 1)
 	}
 	l, r, d, u := full(-1, 0), full(1, 0), full(0, -1), full(0, 1)
 	corner := func(a, b float32, da, db int) float32 {
